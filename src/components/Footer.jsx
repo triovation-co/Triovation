@@ -39,10 +39,10 @@ const Footer = () => {
             </p>
             <h2 className="font-bold text-base 2xl:text-lg mb-3">REACH OUT TO US</h2>
             <a
-              href="tel:+919082056827"
+              href="tel:+918828293426"
               className="text-sm 2xl:text-base font-semibold hover:text-blue-600"
             >
-              +91-9082056827
+              +91-88282 93426
             </a>
             <br />
             <a
