@@ -26,7 +26,7 @@ const DIST_DIR = path.join(__dirname, 'dist');
 const BASE_URL = 'https://www.triovation.com';
 
 // Google Sheets API endpoint (same one used by the frontend)
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbycD8ax_4y5tOSwh7X-c7Me4Md17BDNovD5mSqz6ZlqVesMOuwMzkwQZls2_JeydJql/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxVLm_bBf3isc9z9ej9k-YR1EXDey_HeSDNuMCqBEsQHRt9BZCdJ2w-9efBKcWk8jM0/exec';
 
 // ──────────── Route → SEO Meta Mapping (Static Pages) ────────────
 const ROUTES = [

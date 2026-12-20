@@ -158,7 +158,17 @@ const Products = () => {
   const [searchSource, setSearchSource] = useState('search');
 
   const [sortBy, setSortBy] = useState('featured');
-  const { products: sheetProducts, loading: productsLoading } = useProductManager();
+  const { products: sheetProducts, categoryTitles = {}, loading: productsLoading } = useProductManager();
+
+  const getCategoryMeta = useCallback((key, fallbackTitle) => {
+    if (!key) return { title: fallbackTitle, visible: true };
+    const entry = categoryTitles[key.toString().trim().toLowerCase()];
+    if (!entry) return { title: fallbackTitle, visible: true };
+    return {
+      title: entry.title || fallbackTitle,
+      visible: entry.visible !== false,
+    };
+  }, [categoryTitles]);
 
   // Function to sort products locally
   const sortProductsLocally = (products, sortOption) => {
@@ -489,7 +499,7 @@ const Products = () => {
     ];
 
     // Count matching products for each type — uses memoized allProducts
-    return types.map(type => {
+    const baseCards = types.map(type => {
       const keyword = (type.keyword || type.name).toLowerCase().replace(/s$/, '');
       const matches = allProducts.filter(p =>
         (p.name || '').toLowerCase().includes(keyword) || strictTitleMatch(p.name || '', keyword)
@@ -500,7 +510,30 @@ const Products = () => {
       }
       return { ...type, image, count: matches.length, searchKeyword: type.keyword || type.name };
     }).filter(type => type.count > 0 && type.image);
-  }, [allProducts]);
+
+    // Also include any sheet products tagged with FestiveSeason that aren't already in baseCards
+    if (sheetProducts && sheetProducts.length > 0) {
+      const seenKeywords = new Set(baseCards.map(c => (c.searchKeyword || c.name).toLowerCase().replace(/s$/, '')));
+      sheetProducts.forEach(p => {
+        const cat = (p.category || '').toLowerCase();
+        if (!(cat.includes('festive') || cat.includes('festival'))) return;
+        if (!p.name || !p.image) return;
+        const baseName = p.name.replace(/\s*\d+\s*$/i, '').replace(/\s*#\d+\s*$/i, '').trim();
+        const key = baseName.toLowerCase().replace(/s$/, '');
+        if (!key || seenKeywords.has(key)) return;
+        seenKeywords.add(key);
+        baseCards.push({
+          name: baseName,
+          keyword: baseName,
+          image: p.image,
+          count: 1,
+          searchKeyword: baseName,
+        });
+      });
+    }
+
+    return baseCards;
+  }, [allProducts, sheetProducts]);
 
   // ── Category Browse Sections Data ──
   const categoryBrowseData = React.useMemo(() => {
@@ -532,6 +565,7 @@ const Products = () => {
 
     const rawCategories = [
       {
+        sheetKey: "corporateGiftingProducts",
         title: "Corporate Gifting",
         gradient: "from-amber-500 to-orange-600",
         items: [
@@ -546,6 +580,7 @@ const Products = () => {
         ],
       },
       {
+        sheetKey: "customisationProducts",
         title: "Customisation & Merchandising",
         gradient: "from-pink-500 to-rose-600",
         items: [
@@ -562,6 +597,7 @@ const Products = () => {
         ],
       },
       {
+        sheetKey: "homeDecorProducts",
         title: "Home & Decor",
         gradient: "from-emerald-500 to-teal-600",
         items: [
@@ -574,6 +610,7 @@ const Products = () => {
         ],
       },
       {
+        sheetKey: "designConsultancyProducts",
         title: "Design, Prototyping & Consultancy",
         gradient: "from-violet-500 to-purple-600",
         isLinkBased: true,
@@ -590,84 +627,88 @@ const Products = () => {
       },
     ];
 
-    // Filter out null items and hide categories with no items
+    // Filter out null items and hide categories with no items or disabled visibility
     return rawCategories
-      .map(cat => ({
-        ...cat,
-        items: cat.items.filter(item => item !== null && item.image !== null),
-      }))
-      .filter(cat => cat.items.length > 0);
-  }, [allProducts]);
+      .map(cat => {
+        const meta = getCategoryMeta(cat.sheetKey, cat.title);
+        return {
+          ...cat,
+          title: meta.title,
+          visible: meta.visible,
+          items: cat.items.filter(item => item !== null && item.image !== null),
+        };
+      })
+      .filter(cat => cat.visible && cat.items.length > 0);
+  }, [allProducts, getCategoryMeta]);
 
-  // ── Dynamic Category Cards from API Data ──
-  // Auto-discovers new product types from sheet data not covered by hardcoded categories
+  // ── Dynamic / Editable Categories from Google Sheets ──
+  // Renders any custom category (e.g. customCategory or any new/renamed category in Sheet1)
+  // without hiding products behind hardcoded keyword exclusions.
   const dynamicCategoryData = React.useMemo(() => {
     if (!sheetProducts || sheetProducts.length === 0) return [];
 
-    // Extract base product type name (remove trailing numbers/sequences)
+    const standardHandledCategory = (catStr) => {
+      const c = catStr.toLowerCase();
+      return (
+        c.includes('festive') ||
+        c.includes('festival') ||
+        c.includes('corporate') ||
+        c.includes('business') ||
+        c.includes('customisation') ||
+        c.includes('merchandising') ||
+        c.includes('home') ||
+        c.includes('decor') ||
+        c.includes('design') ||
+        c.includes('consultancy')
+      );
+    };
+
     const getBaseType = (name) => {
       return (name || '')
-        .replace(/\s*\d+\s*$/i, '')     // "Name Plate 1" → "Name Plate"
-        .replace(/\s*#\d+\s*$/i, '')    // "Lamp #2" → "Lamp"
-        .replace(/\s*-\s*\d+\s*$/i, '') // "Trophy - 3" → "Trophy"
-        .replace(/\s*v\d+\s*$/i, '')    // "Clock v2" → "Clock"
+        .replace(/\s*\d+\s*$/i, '')
+        .replace(/\s*#\d+\s*$/i, '')
+        .replace(/\s*-\s*\d+\s*$/i, '')
+        .replace(/\s*v\d+\s*$/i, '')
         .trim();
     };
 
-    // Collect all keywords already covered by hardcoded category cards
-    const coveredSet = new Set();
-    categoryBrowseData.forEach(cat => {
-      cat.items.forEach(item => {
-        if (item?.searchKeyword) coveredSet.add(item.searchKeyword.toLowerCase().replace(/s$/, ''));
-        if (item?.name) coveredSet.add(item.name.toLowerCase().replace(/s$/, ''));
-      });
-    });
-    productTypeCards.forEach(type => {
-      if (type.searchKeyword) coveredSet.add(type.searchKeyword.toLowerCase().replace(/s$/, ''));
-      if (type.name) coveredSet.add(type.name.toLowerCase().replace(/s$/, ''));
-    });
-    const coveredKeywords = [...coveredSet];
-
-    // Check if a base name is already covered by an existing card
-    const isCovered = (baseName) => {
-      const bn = baseName.toLowerCase().replace(/s$/, '');
-      return coveredKeywords.some(kw => bn.includes(kw) || kw.includes(bn));
-    };
-
-    // Group sheet products by category → base product type
     const categoryMap = {};
     sheetProducts.forEach(product => {
       const cat = (product.category || '').trim();
       if (!cat || !product.name) return;
+      if (standardHandledCategory(cat)) return;
 
-      const baseName = getBaseType(product.name);
-      if (!baseName || isCovered(baseName)) return;
-
+      const baseName = getBaseType(product.name) || product.name.trim();
       if (!categoryMap[cat]) categoryMap[cat] = {};
       const baseKey = baseName.toLowerCase();
+
       if (!categoryMap[cat][baseKey]) {
         categoryMap[cat][baseKey] = {
           name: baseName,
+          productId: product.id,
           image: product.image || null,
           count: 0,
           searchKeyword: baseName,
         };
       }
       categoryMap[cat][baseKey].count++;
-      // Use the first product with a valid image
       if (!categoryMap[cat][baseKey].image && product.image) {
         categoryMap[cat][baseKey].image = product.image;
       }
     });
 
-    // Build sections: one per unique category, each with cards for product types
     return Object.entries(categoryMap)
-      .map(([categoryName, typeMap]) => ({
-        title: categoryName,
-        items: Object.values(typeMap).filter(item => item.image),
-      }))
-      .filter(section => section.items.length > 0);
-  }, [sheetProducts, categoryBrowseData, productTypeCards]);
+      .map(([categoryKey, typeMap]) => {
+        const meta = getCategoryMeta(categoryKey, categoryKey);
+        return {
+          key: categoryKey,
+          title: meta.title,
+          visible: meta.visible,
+          items: Object.values(typeMap).filter(item => item.image),
+        };
+      })
+      .filter(section => section.visible && section.items.length > 0);
+  }, [sheetProducts, getCategoryMeta]);
 
   // Refs for category scroll containers
   const categoryScrollRefs = useRef({});
@@ -841,11 +882,11 @@ const Products = () => {
         )}
 
         {/* ═══════════════ SHOP BY PRODUCT TYPE ═══════════════ */}
-        {!isSearchActive && sortBy === "featured" && (
+        {!isSearchActive && sortBy === "featured" && getCategoryMeta('FestiveSeason', 'Festive Season').visible && (
           <section className="w-full max-w-10xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-xl sm:text-2xl font-bold text-gray-800">
-                Festive Season
+                {getCategoryMeta('FestiveSeason', 'Festive Season').title}
               </h2>
               <div className="hidden sm:flex items-center gap-2">
                 <button
@@ -901,6 +942,71 @@ const Products = () => {
             </div>
           </section>
         )}
+
+        {/* ═══════════════ DYNAMIC / EDITABLE CATEGORIES FROM SHEETS ═══════════════ */}
+        {!isSearchActive && sortBy === "featured" && dynamicCategoryData.length > 0 && dynamicCategoryData.map((category) => (
+          <LazySection key={`lazy-dyn-${category.key}`}>
+            <section className="w-full max-w-10xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
+              {/* Category Header - editable from Google Sheets */}
+              <header className="flex items-center my-10">
+                <div className="flex-grow border-t-2 border-gray-300" aria-hidden="true"></div>
+                <h2 className="mx-4 text-gray-800 font-semibold lg:text-xl">
+                  {category.title}
+                </h2>
+                <div className="flex-grow border-t-2 border-gray-300" aria-hidden="true"></div>
+              </header>
+
+              {/* Dynamic Category Grid */}
+              <ul className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8" role="list">
+                {category.items.map((item, itemIdx) => (
+                  <li key={itemIdx} className="w-full flex">
+                    {item.count === 1 && item.productId ? (
+                      <Link
+                        to={`/product/${item.productId}`}
+                        className="group w-full rounded-2xl overflow-hidden bg-white shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2 flex flex-col h-full"
+                      >
+                        <div className="relative overflow-hidden w-full aspect-square">
+                          <img
+                            src={optimizeImage(item.image, 600)}
+                            alt={item.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                        </div>
+                        <div className="p-3 sm:p-4 text-center mt-auto">
+                          <p className="text-sm sm:text-base md:text-lg font-semibold text-gray-800 group-hover:text-orange-600 transition-colors truncate">
+                            {item.name}
+                          </p>
+                        </div>
+                      </Link>
+                    ) : (
+                      <button
+                        onClick={() => handleCategoryClick(item.searchKeyword || item.name)}
+                        className="group w-full rounded-2xl overflow-hidden bg-white shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2 flex flex-col h-full"
+                      >
+                        <div className="relative overflow-hidden w-full aspect-square">
+                          <img
+                            src={optimizeImage(item.image, 600)}
+                            alt={item.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                        </div>
+                        <div className="p-3 sm:p-4 text-center mt-auto">
+                          <p className="text-sm sm:text-base md:text-lg font-semibold text-gray-800 group-hover:text-orange-600 transition-colors truncate">
+                            {item.name}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </LazySection>
+        ))}
 
         {/* ═══════════════ SHOP BY CATEGORY ═══════════════ */}
         {!isSearchActive && sortBy === "featured" && categoryBrowseData.map((category, catIdx) => {
@@ -977,49 +1083,6 @@ const Products = () => {
           </LazySection>
           );
         })}
-
-        {/* ═══════════════ DYNAMIC CATEGORIES FROM API ═══════════════ */}
-        {!isSearchActive && sortBy === "featured" && dynamicCategoryData.length > 0 && dynamicCategoryData.map((category, catIdx) => (
-          <LazySection key={`lazy-dyn-${catIdx}`}>
-            <section className="w-full max-w-10xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-              {/* Category Header - matches existing style */}
-              <header className="flex items-center my-10">
-                <div className="flex-grow border-t-2 border-gray-300" aria-hidden="true"></div>
-                <h2 className="mx-4 text-gray-800 font-semibold lg:text-xl">
-                  {category.title}
-                </h2>
-                <div className="flex-grow border-t-2 border-gray-300" aria-hidden="true"></div>
-              </header>
-
-              {/* Dynamic Category Grid */}
-              <ul className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8" role="list">
-                {category.items.map((item, itemIdx) => (
-                  <li key={itemIdx} className="w-full flex">
-                    <button
-                      onClick={() => handleCategoryClick(item.searchKeyword || item.name)}
-                      className="group w-full rounded-2xl overflow-hidden bg-white shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2 flex flex-col h-full"
-                    >
-                      <div className="relative overflow-hidden w-full aspect-square">
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                      </div>
-                      <div className="p-3 sm:p-4 text-center mt-auto">
-                        <p className="text-sm sm:text-base md:text-lg font-semibold text-gray-800 group-hover:text-orange-600 transition-colors truncate">
-                          {item.name}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </LazySection>
-        ))}
 
         {/* ═══════════════ ALL PRODUCTS (SORTED) ═══════════════ */}
         {!isSearchActive && sortBy !== "featured" && (

@@ -533,7 +533,7 @@
 
   <div class="settings-panel" id="settingsPanel">
     <label class="form-label">Cloud Name</label>
-    <input type="text" id="cfgCloudName" class="input-field" placeholder="e.g. dze9kd1fl" value="dze9kd1fl">
+    <input type="text" id="cfgCloudName" class="input-field" placeholder="e.g. dce9kdltl" value="dce9kdltl">
 
     <label class="form-label">Upload Preset (Unsigned)</label>
     <input type="text" id="cfgUploadPreset" class="input-field" placeholder="e.g. triovation_products" value="triovation_products">
@@ -598,7 +598,8 @@
     }
 
     function loadSavedCredentials() {
-      var cName = safeStorageGet('trio_cloud_name', 'dze9kd1fl');
+      var cName = safeStorageGet('trio_cloud_name', 'dce9kdltl');
+      if (cName === 'dze9kd1fl') cName = 'dce9kdltl';
       var preset = safeStorageGet('trio_upload_preset', 'triovation_products');
       var folder = safeStorageGet('trio_folder', 'triovation/products');
 
@@ -610,7 +611,7 @@
         google.script.run
           .withSuccessHandler(function(config) {
             if (config && config.cloudName) {
-              document.getElementById('cfgCloudName').value = config.cloudName;
+              document.getElementById('cfgCloudName').value = config.cloudName === 'dze9kd1fl' ? 'dce9kdltl' : config.cloudName;
             }
             if (config && config.uploadPreset) {
               document.getElementById('cfgUploadPreset').value = config.uploadPreset;
@@ -859,7 +860,14 @@
 
           if (!res.ok) {
             var errJson = await res.json().catch(function() { return {}; });
-            throw new Error((errJson && errJson.error && errJson.error.message) || ('Cloudinary HTTP ' + res.status));
+            var rawMsg = (errJson && errJson.error && errJson.error.message) || ('Cloudinary HTTP ' + res.status);
+            if (/unknown api key|upload preset/i.test(rawMsg)) {
+              throw new Error(
+                rawMsg + ' — Open Cloudinary Console → Settings (⚙️) → Upload → Upload presets, and verify Cloud Name "' +
+                cloudName + '" has preset "' + uploadPreset + '" set to Signing Mode: Unsigned (not Signed).'
+              );
+            }
+            throw new Error(rawMsg);
           }
 
           var data = await res.json();

@@ -179,14 +179,18 @@ function getCloudinaryConfig() {
   try {
     // ✅ FIX: DocumentProperties = shared across all editors of this spreadsheet
     var props = PropertiesService.getDocumentProperties();
+    var storedCloud = props.getProperty('trio_cloud_name');
+    if (!storedCloud || storedCloud === 'dze9kd1fl') {
+      storedCloud = 'dce9kdltl';
+    }
     return {
-      cloudName: props.getProperty('trio_cloud_name') || 'dze9kd1fl',
+      cloudName: storedCloud,
       uploadPreset: props.getProperty('trio_upload_preset') || 'triovation_products',
       folder: props.getProperty('trio_folder') || 'triovation/products'
     };
   } catch (e) {
     return {
-      cloudName: 'dze9kd1fl',
+      cloudName: 'dce9kdltl',
       uploadPreset: 'triovation_products',
       folder: 'triovation/products'
     };
@@ -198,7 +202,7 @@ function saveCloudinaryConfig(cloudName, uploadPreset, folder) {
     // ✅ FIX: DocumentProperties = shared across all editors of this spreadsheet
     var props = PropertiesService.getDocumentProperties();
     props.setProperties({
-      'trio_cloud_name': cloudName || 'dze9kd1fl',
+      'trio_cloud_name': cloudName || 'dce9kdltl',
       'trio_upload_preset': uploadPreset || '',
       'trio_folder': folder || 'triovation/products'
     });

@@ -1,6 +1,6 @@
 // src/services/googleSheetsAPI.js
 
-export const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbycD8ax_4y5tOSwh7X-c7Me4Md17BDNovD5mSqz6ZlqVesMOuwMzkwQZls2_JeydJql/exec';
+export const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxVLm_bBf3isc9z9ej9k-YR1EXDey_HeSDNuMCqBEsQHRt9BZCdJ2w-9efBKcWk8jM0/exec';
 
 // Enhanced getAllProducts function with sorting
 export const getAllProducts = async (sortBy = 'featured') => {
@@ -273,6 +273,25 @@ class GoogleSheetsAPI {
   // Get all categories
   async getCategories() {
     return await this.makeGetRequest('getCategories');
+  }
+
+  // Get editable category display titles from Categories sheet (always fresh, bypasses queue & HTTP cache)
+  async getCategoryTitles() {
+    try {
+      const url = this.buildURL('getCategoryTitles', { _ts: Date.now() });
+      const response = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json,text/plain,*/*' },
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return await response.json();
+    } catch (error) {
+      console.warn('⚠️ getCategoryTitles failed:', error.message);
+      return { error: error.message };
+    }
   }
 
   // Fix sheet structure

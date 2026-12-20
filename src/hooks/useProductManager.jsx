@@ -8,6 +8,7 @@ import { transformAllProductImages } from '../utils/productImages.js';
 const CACHE_TTL = 10 * 60 * 1000; // 10 minutes
 const PRODUCTS_CACHE_KEY = 'triovation_products_cache';
 const SESSION_CACHE_KEY = 'triovation_products_session';
+const CATEGORY_TITLES_CACHE_KEY = 'triovation_category_titles_cache';
 
 /* =========================================================
    CACHE HELPERS
@@ -74,6 +75,14 @@ const setCachedProducts = (sortBy, data) => {
 export const useProductManager = () => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoryTitles, setCategoryTitles] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CATEGORY_TITLES_CACHE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -235,6 +244,36 @@ export const useProductManager = () => {
     }
   }, [googleAPI]);
 
+  const fetchCategoryTitles = useCallback(async () => {
+    try {
+      const result = await googleAPI.getCategoryTitles();
+      if (result?.error) {
+        console.warn('⚠️ Category titles API returned error:', result.error);
+        return;
+      }
+      if (result && result.success && Array.isArray(result.categories)) {
+        const map = {};
+        result.categories.forEach((item) => {
+          if (item && item.key) {
+            map[item.key.trim().toLowerCase()] = {
+              key: item.key.trim(),
+              title: (item.title || item.key).trim(),
+              visible: item.visible !== false,
+            };
+          }
+        });
+        setCategoryTitles(map);
+        try {
+          localStorage.setItem(CATEGORY_TITLES_CACHE_KEY, JSON.stringify(map));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+    } catch (err) {
+      console.warn('Category titles fetch failed:', err);
+    }
+  }, [googleAPI]);
+
   /* =========================================================
      CRUD (UNCHANGED)
   ========================================================= */
@@ -306,9 +345,9 @@ export const useProductManager = () => {
      INIT LOAD
   ========================================================= */
   useEffect(() => {
-    // Fire both in parallel — don't wait for one to finish
-    Promise.all([fetchProducts('featured'), fetchCategories()]);
-  }, [fetchProducts, fetchCategories]);
+    // Fire all in parallel — don't wait for one to finish
+    Promise.all([fetchProducts('featured'), fetchCategories(), fetchCategoryTitles()]);
+  }, [fetchProducts, fetchCategories, fetchCategoryTitles]);
 
   /* =========================================================
      AUTO REFRESH (5 MIN)
@@ -331,6 +370,7 @@ export const useProductManager = () => {
   return {
     products,
     categories,
+    categoryTitles,
     loading,
     error,
     lastUpdated,

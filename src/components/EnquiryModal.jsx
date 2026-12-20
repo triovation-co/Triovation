@@ -67,7 +67,7 @@ const EnquiryModal = () => {
 
     try {
       await fetch(
-        "https://script.google.com/macros/s/AKfycbycD8ax_4y5tOSwh7X-c7Me4Md17BDNovD5mSqz6ZlqVesMOuwMzkwQZls2_JeydJql/exec",
+        "https://script.google.com/macros/s/AKfycbxVLm_bBf3isc9z9ej9k-YR1EXDey_HeSDNuMCqBEsQHRt9BZCdJ2w-9efBKcWk8jM0/exec",
         {
           method: "POST",
           mode: "no-cors",

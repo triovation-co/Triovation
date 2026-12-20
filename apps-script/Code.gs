@@ -14,11 +14,12 @@ const CONFIG = {
   COMPANY_EMAIL: 'triovation.co@gmail.com',
   COMPANY_NAME: 'Triovation',
   WEBSITE_URL: 'https://www.triovation.co',
-  PRODUCTS_SHEET: 'Sheet1',          // ← Products catalogue tab
-  BULK_ORDERS_SHEET: 'BulkOrders',   // ← Auto-created for Bulk Orders
-  CONSULTANCY_SHEET: 'Consultancy',  // ← Auto-created for Design Consultancy
-  ENQUIRIES_SHEET: 'Enquiries',      // ← Auto-created for General Enquiries
-  ORDERS_SHEET: 'Orders'             // ← Auto-created for Orders
+  PRODUCTS_SHEET: 'Sheet1',
+  BULK_ORDERS_SHEET: 'BulkOrders',
+  CONSULTANCY_SHEET: 'Consultancy',
+  ENQUIRIES_SHEET: 'Enquiries',
+  ORDERS_SHEET: 'Orders',
+  CATEGORIES_SHEET: 'Categories'
 };
 
 // ============================================================
@@ -40,6 +41,8 @@ function doGet(e) {
         return jsonOutput(searchProducts(e.parameter.searchTerm, e.parameter.sortBy));
       case 'getCategories':
         return jsonOutput(getCategories());
+      case 'getCategoryTitles':
+        return jsonOutput(getCategoryTitles());
       case 'fixSheet':
         return jsonOutput(fixSheet());
       case 'test':
@@ -1036,4 +1039,61 @@ function mapFieldToValue(header, productData, newId) {
   if (['slug', 'url slug'].indexOf(h) >= 0) return productData.slug || '';
   return '';
 }
+
+
+// ============================================================
+// ██████  6. EDITABLE CATEGORY TITLES API
+// ============================================================
+
+function getCategoryTitles() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.CATEGORIES_SHEET);
+
+  var defaultRows = [
+    ['FestiveSeason', 'Festive Season', true],
+    ['corporateGiftingProducts', 'Corporate Gifting', true],
+    ['customisationProducts', 'Customisation & Merchandising', true],
+    ['homeDecorProducts', 'Home & Decor', true],
+    ['mechanicalProducts', 'Mechanical Products', true],
+    ['designConsultancyProducts', 'Design, Prototyping & Consultancy', true],
+    ['educationWorkshopsProducts', 'Education & Workshops', true],
+    ['customCategory', 'Featured Collection', true]
+  ];
+
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.CATEGORIES_SHEET);
+    sheet.getRange(1, 1, 1, 3).setValues([['Category Key', 'Website Display Title', 'Show On Website']]);
+    sheet.getRange(1, 1, 1, 3).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.getRange(2, 1, defaultRows.length, 3).setValues(defaultRows);
+  }
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return { success: true, categories: [] };
+  }
+
+  var data = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+  var categories = [];
+  for (var i = 0; i < data.length; i++) {
+    var key = (data[i][0] || '').toString().trim();
+    var title = (data[i][1] || '').toString().trim();
+    var showRaw = data[i][2];
+    var visible = showRaw === '' ? true : (showRaw === true || showRaw.toString().toLowerCase() !== 'false');
+
+    if (key) {
+      categories.push({
+        key: key,
+        title: title || key,
+        visible: visible
+      });
+    }
+  }
+
+  return {
+    success: true,
+    categories: categories
+  };
+}
+
 
